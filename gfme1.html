@@ -1,0 +1,147 @@
+﻿```js
+// ===== УРОВЕНЬ 1 — ЛАБИРИНТ =====
+
+let canvas, ctx, W, H, raf;
+let ball = { x: 0, y: 0, vx: 0, vy: 0 };
+let tilt = { x: 0, y: 0 };
+
+const L1 = {
+  walls: [
+    [0, 0, 100, 4], [0, 96, 100, 4], [0, 0, 4, 100], [96, 0, 4, 100],
+    [4, 20, 40, 3], [56, 20, 40, 3],
+    [4, 40, 3, 30], [30, 55, 40, 3], [75, 40, 3, 30],
+    [4, 70, 25, 3], [40, 70, 40, 3]
+  ],
+  start: { x: 14, y: 12 },
+  goal: { x: 86, y: 88 },
+  R: 2.2
+};
+
+function initCanvas(){
+  canvas = document.getElementById('cv');
+  canvas.style.display = 'block';
+  resize();
+  window.addEventListener('resize', resize);
+}function resize(){
+  const size = Math.min(window.innerWidth - 24, window.innerHeight - 100);
+  W = H = size;
+  canvas.width = size * window.devicePixelRatio;
+  canvas.height = size * window.devicePixelRatio;
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
+  ctx = canvas.getContext('2d');
+  ctx.setTransform(window.devicePixelRatio,0,0,window.devicePixelRatio,0,0);
+}
+
+function startTiltSensor(){
+  function onTilt(e){
+    tilt.x = (e.gamma || 0) / 90;
+    tilt.y = ((e.beta || 0) - 45) / 90;
+    if (Math.abs(e.gamma||0) + Math.abs(e.beta||0) < 1) useTouchFallback();
+  }
+
+  if (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then(r => {
+      if (r === 'granted') window.addEventListener('deviceorientation', onTilt);
+      else useTouchFallback();
+    }).catch(useTouchFallback);
+  } else {
+    window.addEventListener('deviceorientation', onTilt);
+  }
+}
+
+let touchEnabled = false;
+function useTouchFallback(){
+  if (touchEnabled) return;
+  touchEnabled = true;
+  const target = canvas;
+  const setDir = (t) => {
+    const r = target.getBoundingClientRect();
+    const cx = r.left + r.width/2, cy = r.top + r.height/2;
+    tilt.x = (t.clientX - cx) / (r.width/2);
+    tilt.y = (t.clientY - cy) / (r.height/2);
+  };
+  target.addEventListener('pointerdown', e => { setDir(e); target.setPointerCapture(e.pointerId); });
+  target.addEventListener('pointermove', e => { if (e.buttons || e.pointerType==='touch') setDir(e); });
+  target.addEventListener('pointerup', () => { tilt.x = tilt.y = 0; });
+}
+
+function startLevel1(){
+  document.querySelectorAll('.screen').forEach(s => s.style.display='none');
+  document.getElementById('hud').style.display = 'flex';
+  document.getElementById('lvl').textContent = '1';
+  initCanvas();
+  cancelAnimationFrame(raf);
+  ball = { x: L1.start.x, y: L1.start.y, vx: 0, vy: 0 };
+  tilt = { x: 0, y: 0 };
+  startTiltSensor();
+  loopLevel1();
+  startTimer();
+}
+
+function loopLevel1(){
+  if (!ball) return;
+  const dt = 1/60, acc = 260;
+  ball.vx += tilt.x * acc * dt;
+  ball.vy += tilt.y * acc * dt;
+  ball.vx *= 0.94; ball.vy *= 0.94;
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+
+  for (const w of L1.walls){
+    if (ball.x + L1.R > w[0] && ball.x - L1.R < w[0]+w[2] &&
+        ball.y + L1.R > w[1] && ball.y - L1.R < w[1]+w[3]){
+      const oL = (ball.x + L1.R) - w[0];
+      const oR = (w[0]+w[2]) - (ball.x - L1.R);
+      const oT = (ball.y + L1.R) - w[1];
+      const oB = (w[1]+w[3]) - (ball.y - L1.R);
+      const m = Math.min(oL, oR, oT, oB);
+      if (m === oL){ ball.x -= oL; ball.vx = -Math.abs(ball.vx)*0.4; }
+      else if (m === oR){ ball.x += oR; ball.vx = Math.abs(ball.vx)*0.4; }
+      else if (m === oT){ ball.y -= oT; ball.vy = -Math.abs(ball.vy)*0.4; }
+      else { ball.y += oB; ball.vy = Math.abs(ball.vy)*0.4; }
+    }
+  }
+
+  if (Math.hypot(ball.x-L1.goal.x, ball.y-L1.goal.y) < 4){
+    cancelAnimationFrame(raf);
+    showNext('Уровень 1 пройден!', startLevel2);
+    return;
+  }
+
+  drawLevel1();
+  raf = requestAnimationFrame(loopLevel1);
+}
+
+function drawLevel1(){
+  const s = W / 100;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#2a4a6b';
+  for (const w of L1.walls) ctx.fillRect(w[0]*s, w[1]*s, w[2]*s, w[3]*s);
+  ctx.fillStyle = '#e74c3c';
+  ctx.beginPath();
+  ctx.arc(L1.goal.x*s, L1.goal.y*s, 4*s, 0, Math.PI*2);
+  ctx.fill();
+  drawSnowflake(ball.x*s, ball.y*s, L1.R*s);
+}
+
+function drawSnowflake(x, y, r){
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++){
+    ctx.rotate(Math.PI/3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, -r);
+    ctx.moveTo(0, -r*0.6); ctx.lineTo(-r*0.35, -r*0.85);
+    ctx.moveTo(0, -r*0.6); ctx.lineTo( r*0.35, -r*0.85);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+```
+
+---

@@ -1,0 +1,135 @@
+﻿```js
+// ===== УРОВЕНЬ 2 — ПАЗЛ =====
+function startLevel2(){
+  document.querySelectorAll('.screen').forEach(s => s.style.display='none');
+  document.getElementById('lvl').textContent = '2';
+  canvas.style.display = 'none';
+  buildPuzzleUI();
+  startTimer();
+}
+
+function buildPuzzleUI(){
+  const scr = document.createElement('div');
+  scr.className = 'screen';
+  scr.id = 'puzzleReadyScreen';
+  scr.innerHTML =
+    '<div class="em">🧩</div>' +
+    '<h1>Собери пазл</h1>' +
+    '<p>Выбери фото с телефона или используй стандартную картинку.</p>' +
+    '<button id="pickFileBtn">📷 Выбрать фото</button>' +
+    '<button onclick="startPuzzle(null)" style="background:#3498db;color:#fff">Без фото</button>' +
+    '<input type="file" id="fileInput" accept="image/*">';
+  document.body.appendChild(scr);
+
+  document.getElementById('pickFileBtn').onclick = () =>
+    document.getElementById('fileInput').click();
+
+  document.getElementById('fileInput').onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => startPuzzle(r.result);
+    r.readAsDataURL(f);
+  };
+}
+
+function startPuzzle(imageDataUrl){
+  const readyScr = document.getElementById('puzzleReadyScreen');
+  if (readyScr) readyScr.remove();
+
+  const scr = document.createElement('div');
+  scr.className = 'screen';
+  scr.id = 'puzzleScreen';
+  scr.style.background = '#0b1a2b';
+  scr.innerHTML =
+    '<h1>Собери пазл 3×3</h1>' +
+    '<p>Нажимай на две плитки — они поменяются местами.</p>' +
+    '<div id="puzzleGrid"></div>';
+  document.body.appendChild(scr);
+
+  const grid = document.getElementById('puzzleGrid');
+  const size = Math.min(window.innerWidth - 48, window.innerHeight - 200);
+  grid.style.width = size + 'px';
+  grid.style.height = size + 'px';
+  grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+
+  const img = imageDataUrl || generateDefaultImage();
+  const N = 3;
+  let shown = [...Array(N*N).keys()];
+  do { shuffle(shown); } while (isSolved(shown) && N > 1);
+
+  let selected = -1;
+
+  function bgStyle(pieceIdx){
+    const col = pieceIdx % N;
+    const row = Math.floor(pieceIdx / N);
+    const px = (col / (N-1)) * 100;
+    const py = (row / (N-1)) * 100;
+    return "background-image:url('" + img + "');background-size:" + (N*100) + "% " + (N*100) +
+           "%;background-position:" + px + "% " + py + "%";
+  }
+
+  function render(){
+    grid.innerHTML = '';
+    shown.forEach((pieceIdx, i) => {
+      const d = document.createElement('div');
+      d.style.cssText = bgStyle(pieceIdx);
+      if (i === selected) d.classList.add('sel');
+      d.onclick = () => clickPiece(i);
+      grid.appendChild(d);
+    });
+  }
+
+  function clickPiece(i){
+    if (selected === -1){ selected = i; render(); return; }
+    if (selected === i){ selected = -1; render(); return; }
+    const tmp = shown[selected];
+    shown[selected] = shown[i];
+    shown[i] = tmp;
+    selected = -1;
+    render();
+    if (isSolved(shown)){
+      setTimeout(() => {
+        const ps = document.getElementById('puzzleScreen');
+        if (ps) ps.remove();
+        showNext('Уровень 2 пройден!', startLevel3);
+      }, 250);
+    }
+  }
+
+  render();
+}
+
+function isSolved(arr){
+  for (let i=0;i<arr.length;i++) if (arr[i] !== i) return false;
+  return true;
+}
+
+function shuffle(a){
+  for (let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+}
+function generateDefaultImage(){
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600">' +
+    '<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#12294a"/><stop offset="1" stop-color="#0b1a2b"/>' +
+    '</linearGradient></defs>' +
+    '<rect width="600" height="600" fill="url(#bg)"/>' +
+    '<circle cx="300" cy="180" r="60" fill="#ffe066"/>' +
+    '<polygon points="300,240 200,460 400,460" fill="#2ecc71"/>' +
+    '<polygon points="300,320 220,500 380,500" fill="#27ae60"/>' +
+    '<rect x="285" y="500" width="30" height="60" fill="#8b5a2b"/>' +
+    '<circle cx="120" cy="120" r="4" fill="#fff"/>' +
+    '<circle cx="480" cy="180" r="5" fill="#fff"/>' +
+    '<circle cx="80" cy="400" r="3" fill="#fff"/>' +
+    '<circle cx="540" cy="420" r="4" fill="#fff"/>' +
+    '<text x="300" y="580" font-size="40" text-anchor="middle" fill="#fff">2025</text>' +
+    '</svg>';
+  return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+}
+```
+
+---

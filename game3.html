@@ -1,0 +1,205 @@
+﻿```js
+// ===== УРОВЕНЬ 3 — ТРУБЫ + ОБЩЕЕ =====
+
+const N_TILES = 6;
+let pipes = [];
+const PIPE_CONN = {
+  straight: [false, true, false, true],
+  corner: [true, true, false, false],
+  tee: [true, true, true, false],
+  empty: [false,false,false,false]
+};
+
+function rotConn(conns, rot){
+  const out = [false,false,false,false];
+  for (let i=0;i<4;i++) out[(i+rot)%4] = conns[i];
+  return out;
+}
+
+function generatePipes(){
+  pipes = [];
+  for (let y=0;y<N_TILES;y++){
+    for (let x=0;x<N_TILES;x++){
+      const rnd = Math.random();
+      const type = rnd < 0.4 ? 'straight' : rnd < 0.85 ? 'corner' : 'tee';
+      pipes.push({ type: type, rot: Math.floor(Math.random()*4) });
+    }
+  }
+  guaranteePath();
+}
+
+function guaranteePath(){
+  for (let x=0;x<N_TILES;x++){
+    const i = x;
+    pipes[i] = { type: x===N_TILES-1 ? 'corner':'straight',
+                 rot: x===N_TILES-1 ? 1:0 };
+  }
+  for (let y=1;y<N_TILES;y++){
+    const i = y*N_TILES + (N_TILES-1);
+    pipes[i] = { type: y===N_TILES-1 ? 'corner':'straight',
+                 rot: y===N_TILES-1 ? 0:1 };
+  }
+  for (let y=0;y<N_TILES;y++){
+    for (let x=0;x<N_TILES;x++){
+      if (x===0 && y===0) continue;
+      if (x===N_TILES-1 && y===N_TILES-1) continue;
+      if (y===0 || x===N_TILES-1) continue;
+      const rnd = Math.random();
+      pipes[y*N_TILES+x] = {
+        type: rnd<0.35?'straight':rnd<0.9?'corner':'tee',
+        rot: Math.floor(Math.random()*4)
+      };
+    }
+  }
+}
+
+function startLevel3(){
+  document.querySelectorAll('.screen').forEach(s => s.style.display='none');
+  document.getElementById('lvl').textContent = '3';
+  initCanvas();
+  generatePipes();
+  drawPipes();
+  startTimer();
+  canvas.removeEventListener('pointerdown', onPipeClick);
+  canvas.addEventListener('pointerdown', onPipeClick);
+}
+
+function drawPipes(){
+  const s = W / N_TILES;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#0f2438';
+  ctx.fillRect(0,0,W,H);
+
+  for (let y=0;y<N_TILES;y++){
+    for (let x=0;x<N_TILES;x++){
+      const p = pipes[y*N_TILES+x];
+      const cx = x*s + s/2;
+      const cy = y*s + s/2;
+      ctx.fillStyle = '#15293f';
+      ctx.fillRect(x*s+2, y*s+2, s-4, s-4);
+      if (p.type !== 'empty') drawPipePiece(cx, cy, s, p);
+      if (x===0 && y===0){
+        ctx.fillStyle = '#e74c3c';
+        ctx.beginPath(); ctx.arc(cx, cy, s*0.18, 0, Math.PI*2); ctx.fill();
+        ctx.font = (s*0.22) + 'px sans-serif';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText('🔥', cx, cy);
+      }
+      if (x===N_TILES-1 && y===N_TILES-1){
+        ctx.fillStyle = '#2ecc71';
+        ctx.beginPath(); ctx.arc(cx, cy, s*0.18, 0, Math.PI*2); ctx.fill();
+        ctx.fillText('🏠', cx, cy);
+      }
+    }
+  }
+}
+function drawPipePiece(cx, cy, s, p){
+  const conns = rotConn(PIPE_CONN[p.type], p.rot);
+  ctx.save();
+  ctx.strokeStyle = '#7fd7ff';
+  ctx.lineWidth = s * 0.18;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const arm = s/2 * 0.9;
+
+  const pts = [];
+  if (conns[0]) pts.push([cx, cy - arm]);
+  if (conns[1]) pts.push([cx + arm, cy]);
+  if (conns[2]) pts.push([cx, cy + arm]);
+  if (conns[3]) pts.push([cx - arm, cy]);
+
+  for (const pt of pts){
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(pt[0], pt[1]);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#7fd7ff';
+  ctx.beginPath(); ctx.arc(cx, cy, s*0.13, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function onPipeClick(e){
+  const r = canvas.getBoundingClientRect();
+  const s = W / N_TILES;
+  const x = Math.floor((e.clientX - r.left) / s);
+  const y = Math.floor((e.clientY - r.top) / s);
+  if (x<0 || y<0 || x>=N_TILES || y>=N_TILES) return;
+  if (x===0 && y===0) return;
+  if (x===N_TILES-1 && y===N_TILES-1) return;
+  const p = pipes[y*N_TILES+x];
+  p.rot = (p.rot + 1) % 4;
+  drawPipes();
+  if (checkPipePath()){
+    canvas.removeEventListener('pointerdown', onPipeClick);
+    setTimeout(() => {
+      canvas.style.display = 'none';
+      showNext('Уровень 3 пройден!', winAll);
+    }, 300);
+  }
+}
+
+function checkPipePath(){
+  const visited = new Set();
+  const queue = [[0,0]];
+  const dirs = [[-1,0,'W','E'],[1,0,'E','W'],[0,-1,'N','S'],[0,1,'S','N']];
+  const idxOf = {N:0,E:1,S:2,W:3};
+
+  while (queue.length){
+    const cur = queue.shift();
+    const x = cur[0], y = cur[1];
+    const key = y*N_TILES + x;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    if (x===N_TILES-1 && y===N_TILES-1) return true;
+
+    const here = pipes[key];
+    const hereConns = rotConn(PIPE_CONN[here.type], here.rot);
+
+    for (const d of dirs){
+      const dx = d[0], dy = d[1], myDir = d[2], theirDir = d[3];
+      const nx = x+dx, ny = y+dy;
+      if (nx<0 || ny<0 || nx>=N_TILES || ny>=N_TILES) continue;
+      if (!hereConns[idxOf[myDir]]) continue;
+      const nb = pipes[ny*N_TILES+nx];
+      const nbConns = rotConn(PIPE_CONN[nb.type], nb.rot);
+      if (!nbConns[idxOf[theirDir]]) continue;
+      queue.push([nx,ny]);
+    }
+  }
+  return false;
+}
+
+// ===== ОБЩЕЕ =====
+
+let timerStart = 0, timerInt = null;
+function startTimer(){
+  if (timerInt) clearInterval(timerInt);
+  if (!timerStart) timerStart = Date.now();
+  timerInt = setInterval(() => {
+    const sec = ((Date.now() - timerStart) / 1000).toFixed(1);
+    document.getElementById('timer').textContent = sec + ' с';
+  }, 100);
+}
+
+function showNext(title, onNext){
+  document.getElementById('nextTitle').textContent = title;
+  document.getElementById('nextScreen').style.display = 'flex';
+  const btn = document.getElementById('nextBtn');
+  btn.onclick = () => {
+    document.getElementById('nextScreen').style.display = 'none';
+    onNext();
+  };
+}
+
+function winAll(){
+  clearInterval(timerInt);
+  document.getElementById('hud').style.display = 'none';
+  canvas.style.display = 'none';
+  const total = ((Date.now() - timerStart) / 1000).toFixed(1);
+  document.getElementById('winTime').textContent = 'Общее время: ' + total + ' с';
+  document.getElementById('winScreen').style.display = 'flex';
+}
+```
+
+---
